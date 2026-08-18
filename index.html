@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>生日倒计时</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --stage-ratio: 1752 / 804;
+    }
+
+    * { box-sizing: border-box; }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #000;
+    }
+
+    body {
+      font-family: "STKaiti", "KaiTi", serif;
+      user-select: none;
+      cursor: none;
+    }
+
+    body.controls-visible { cursor: default; }
+
+    button { font: inherit; }
+
+    .stage {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      isolation: isolate;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 52%, rgba(38, 23, 22, .18), transparent 35%),
+        #000;
+    }
+
+    .stage::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+      opacity: .16;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.13'/%3E%3C/svg%3E");
+      mix-blend-mode: screen;
+    }
+
+    canvas {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .countdown,
+    .celebration {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+    }
+
+    .countdown {
+      z-index: 5;
+      transition: opacity .55s ease, transform .55s cubic-bezier(.2, .8, .2, 1);
+    }
+
+    .countdown.is-finished {
+      opacity: 0;
+      transform: scale(.985);
+      pointer-events: none;
+    }
+
+    .number-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: min(78vw, calc(90vh * var(--stage-ratio)));
+      height: min(90vh, calc(78vw / var(--stage-ratio)));
+      min-height: 280px;
+      filter: drop-shadow(0 28px 32px rgba(0, 0, 0, .5));
+    }
+
+    .digit {
+      display: block;
+      width: min(86vh, 56vw);
+      height: min(86vh, 56vw);
+      object-fit: contain;
+      transform-origin: 50% 72%;
+      will-change: transform, opacity, filter;
+    }
+
+    .digit-pair {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: min(112vh, 78vw);
+      height: min(90vh, 62vw);
+      gap: 0;
+    }
+
+    .digit-pair .digit {
+      width: 52%;
+      height: 100%;
+      margin-inline: -4.25%;
+    }
+
+    .number-item {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+    }
+
+    .number-item.is-entering { z-index: 2; }
+    .number-item.is-leaving { z-index: 1; }
+
+    .number-item.is-entering .digit {
+      animation: number-enter .82s cubic-bezier(.12, 1, .24, 1) both;
+    }
+
+    .number-item.is-entering .digit-pair .digit:nth-child(2) { animation-delay: .045s; }
+
+    .number-item.is-leaving .digit {
+      animation: number-exit .28s cubic-bezier(.4, 0, .8, .3) both;
+    }
+
+    @keyframes number-enter {
+      0% { opacity: 0; transform: scale(.46) rotate(-14deg) translateY(13vh); filter: blur(14px); }
+      38% { opacity: 1; transform: scale(1.2) rotate(5deg) translateY(-4.2vh); filter: blur(0); }
+      64% { transform: scale(.95) rotate(-1.7deg) translateY(.9vh); }
+      82% { transform: scale(1.025) rotate(.6deg) translateY(-.3vh); }
+      100% { opacity: 1; transform: scale(1) rotate(0) translateY(0); filter: blur(0); }
+    }
+
+    @keyframes number-exit {
+      0% { opacity: 1; transform: scale(1) rotate(0) translateY(0); filter: blur(0); }
+      100% { opacity: 0; transform: scale(.9) rotate(1.5deg) translateY(-1.5vh); filter: blur(3px); }
+    }
+
+    .celebration {
+      z-index: 7;
+      opacity: 0;
+      transform: scale(.96);
+      pointer-events: none;
+      transition: opacity .8s ease .12s, transform 1.2s cubic-bezier(.16, 1, .3, 1) .12s;
+    }
+
+    .celebration.is-visible {
+      opacity: 1;
+      transform: scale(1);
+      pointer-events: auto;
+    }
+
+    .artboard {
+      position: relative;
+      width: min(100vw, calc(100vh * var(--stage-ratio)));
+      aspect-ratio: var(--stage-ratio);
+      overflow: hidden;
+    }
+
+    .art-layer {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 45.8904%;
+      height: 217.9104%;
+      object-fit: fill;
+      transform: translate(-50%, -50%) rotate(-90deg);
+      pointer-events: none;
+    }
+
+    .art-base { filter: drop-shadow(0 0 18px rgba(255, 212, 0, .05)); }
+
+    .flash {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      opacity: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at var(--x, 50%) var(--y, 50%), rgba(255,255,255,.12), transparent 18%);
+    }
+
+    .flash.pop { animation: flash .42s ease-out; }
+
+    @keyframes flash {
+      0% { opacity: 0; }
+      18% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    .controls {
+      position: fixed;
+      right: max(18px, env(safe-area-inset-right));
+      bottom: max(18px, env(safe-area-inset-bottom));
+      z-index: 50;
+      display: flex;
+      gap: 10px;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity .25s ease, transform .25s ease;
+    }
+
+    .controls-visible .controls,
+    .controls:focus-within {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .control-button {
+      display: grid;
+      place-items: center;
+      width: 46px;
+      height: 46px;
+      border: 1px solid rgba(255,255,255,.22);
+      border-radius: 50%;
+      color: #fff;
+      background: rgba(22,22,22,.72);
+      backdrop-filter: blur(12px);
+      cursor: pointer;
+      transition: background .2s ease, transform .2s ease;
+    }
+
+    .control-button:hover { background: rgba(54,54,54,.86); transform: scale(1.06); }
+    .control-button:focus-visible { outline: 2px solid #ffd400; outline-offset: 3px; }
+    .control-button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+
+    .hint {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      z-index: 40;
+      margin: 0;
+      padding: 8px 14px;
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: 999px;
+      color: rgba(255,255,255,.62);
+      background: rgba(15,15,15,.62);
+      font-family: "PingFang SC", sans-serif;
+      font-size: 12px;
+      letter-spacing: .08em;
+      transform: translateX(-50%);
+      animation: hint-away 4.5s ease forwards;
+      pointer-events: none;
+      backdrop-filter: blur(10px);
+    }
+
+    @keyframes hint-away {
+      0%, 65% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .digit.enter,
+      .art-layer { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+    }
+  </style>
+</head>
+<body class="controls-visible">
+  <main class="stage" aria-label="生日倒计时演示">
+    <canvas id="fireworks" aria-hidden="true"></canvas>
+    <div class="flash" id="flash" aria-hidden="true"></div>
+
+    <section class="countdown" id="countdown" aria-live="polite">
+      <div class="number-wrap" id="numberWrap"></div>
+    </section>
+
+    <section class="celebration" id="celebration" aria-label="生日快乐">
+      <div class="artboard">
+        <img class="art-layer art-base" src="birthday.svg" alt="生日快乐">
+      </div>
+    </section>
+  </main>
+
+  <p class="hint">F 全屏 · R 重新播放</p>
+  <div class="controls" aria-label="播放控制">
+    <button class="control-button" id="replay" type="button" aria-label="重新播放" title="重新播放 (R)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9a8 8 0 1 1-.2 5.4M4.5 9V4.5M4.5 9H9"/></svg>
+    </button>
+    <button class="control-button" id="fullscreen" type="button" aria-label="进入全屏" title="进入全屏 (F)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3.5H3.5V8M16 3.5h4.5V8M8 20.5H3.5V16M16 20.5h4.5V16"/></svg>
+    </button>
+  </div>
+
+  <script>
+    const DIGIT_PATH = value => `png/${value} 1.png`;
+    const palette = ['#ffd400', '#ff8a18', '#ff3131', '#1fc46b', '#9463ff', '#20a8ff', '#ffffff'];
+    const countdown = document.querySelector('#countdown');
+    const numberWrap = document.querySelector('#numberWrap');
+    const celebration = document.querySelector('#celebration');
+    const canvas = document.querySelector('#fireworks');
+    const ctx = canvas.getContext('2d');
+    const flash = document.querySelector('#flash');
+    let current = 10;
+    let timer = null;
+    let particles = [];
+    let animationFrame = null;
+    let controlsTimer = null;
+    let celebrationFireworkTimer = null;
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(innerWidth * dpr);
+      canvas.height = Math.round(innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function digit(value) {
+      const img = document.createElement('img');
+      img.className = 'digit';
+      img.src = DIGIT_PATH(value);
+      img.alt = String(value);
+      return img;
+    }
+
+    function renderNumber(value) {
+      const previous = numberWrap.querySelector('.number-item:not(.is-leaving)');
+      if (previous) {
+        previous.classList.remove('is-entering');
+        previous.classList.add('is-leaving');
+        setTimeout(() => previous.remove(), 320);
+      }
+
+      const layer = document.createElement('div');
+      layer.className = 'number-item is-entering';
+      if (value === 10) {
+        const pair = document.createElement('div');
+        pair.className = 'digit-pair';
+        pair.append(digit(1), digit(0));
+        layer.append(pair);
+      } else {
+        layer.append(digit(value));
+      }
+      numberWrap.append(layer);
+      countdown.setAttribute('aria-label', `倒计时 ${value}`);
+    }
+
+    function burst(x, y, size = 1) {
+      canvas.dataset.burstCount = String(Number(canvas.dataset.burstCount || 0) + 1);
+      const count = Math.round(24 * size);
+      const color = palette[Math.floor(Math.random() * palette.length)];
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i / count) + Math.random() * .12;
+        particles.push({
+          x, y, startX: x, startY: y, angle,
+          distance: (68 + Math.random() * 104) * size,
+          born: performance.now(),
+          duration: 1900 + Math.random() * 220,
+          life: 1,
+          size: 1.3 + Math.random() * 2.3,
+          color,
+          trail: []
+        });
+      }
+    }
+
+    function numberFireworks() {
+      const margin = Math.min(innerWidth, innerHeight) * .13;
+      const points = [
+        [margin + Math.random() * innerWidth * .17, margin + Math.random() * innerHeight * .35],
+        [innerWidth - margin - Math.random() * innerWidth * .17, margin + Math.random() * innerHeight * .35]
+      ];
+      const extra = Math.random() > .45
+        ? [[innerWidth * (.32 + Math.random() * .36), innerHeight * (.16 + Math.random() * .17)]]
+        : [];
+      [...points, ...extra].forEach(([x, y], index) => setTimeout(() => burst(x, y, .72), index * 80));
+      flash.style.setProperty('--x', `${points[0][0] / innerWidth * 100}%`);
+      flash.style.setProperty('--y', `${points[0][1] / innerHeight * 100}%`);
+      flash.classList.remove('pop');
+      void flash.offsetWidth;
+      flash.classList.add('pop');
+    }
+
+    function finaleFireworks() {
+      const positions = [.12, .27, .73, .88];
+      positions.forEach((fraction, index) => {
+        setTimeout(() => burst(innerWidth * fraction, innerHeight * (.18 + Math.random() * .32), 1.45), index * 140);
+      });
+    }
+
+    function scheduleCelebrationFireworks() {
+      clearTimeout(celebrationFireworkTimer);
+      celebrationFireworkTimer = setTimeout(() => {
+        if (!celebration.classList.contains('is-visible')) return;
+        const x = innerWidth * (.08 + Math.random() * .84);
+        const y = innerHeight * (.1 + Math.random() * .43);
+        burst(x, y, 1.2 + Math.random() * .4);
+        if (Math.random() > .62) {
+          setTimeout(() => {
+            if (celebration.classList.contains('is-visible')) {
+              burst(innerWidth * (.12 + Math.random() * .76), innerHeight * (.12 + Math.random() * .36), 1.08);
+            }
+          }, 180 + Math.random() * 260);
+        }
+        scheduleCelebrationFireworks();
+      }, 950 + Math.random() * 1450);
+    }
+
+    function animateFireworks(timestamp = performance.now()) {
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      ctx.globalCompositeOperation = 'lighter';
+      particles = particles.filter(p => timestamp - p.born < p.duration);
+
+      for (const p of particles) {
+        const progress = Math.min(1, (timestamp - p.born) / p.duration);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        p.trail.unshift({ x: p.x, y: p.y });
+        if (p.trail.length > 7) p.trail.pop();
+        p.x = p.startX + Math.cos(p.angle) * p.distance * eased;
+        p.y = p.startY + Math.sin(p.angle) * p.distance * eased + 38 * progress * progress;
+        p.life = Math.pow(1 - progress, 1.35);
+
+        ctx.beginPath();
+        ctx.moveTo(p.trail.at(-1)?.x ?? p.x, p.trail.at(-1)?.y ?? p.y);
+        ctx.lineTo(p.x, p.y);
+        ctx.strokeStyle = `${p.color}${Math.round(Math.max(0, p.life) * 255).toString(16).padStart(2, '0')}`;
+        ctx.lineWidth = p.size * Math.max(.2, p.life);
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      animationFrame = requestAnimationFrame(animateFireworks);
+    }
+
+    function finishCountdown() {
+      clearInterval(timer);
+      timer = null;
+      const finalNumber = numberWrap.querySelector('.number-item:not(.is-leaving)');
+      finalNumber?.classList.remove('is-entering');
+      finalNumber?.classList.add('is-leaving');
+      if (finalNumber) setTimeout(() => finalNumber.remove(), 320);
+      countdown.classList.add('is-finished');
+      celebration.classList.add('is-visible');
+      finaleFireworks();
+      scheduleCelebrationFireworks();
+    }
+
+    function start() {
+      clearInterval(timer);
+      clearTimeout(celebrationFireworkTimer);
+      celebrationFireworkTimer = null;
+      current = 10;
+      particles = [];
+      canvas.dataset.burstCount = '0';
+      countdown.classList.remove('is-finished');
+      celebration.classList.remove('is-visible');
+      numberWrap.replaceChildren();
+      renderNumber(current);
+      numberFireworks();
+
+      timer = setInterval(() => {
+        current -= 1;
+        if (current < 1) {
+          finishCountdown();
+          return;
+        }
+        renderNumber(current);
+        numberFireworks();
+      }, 1000);
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.();
+      } else {
+        document.exitFullscreen?.();
+      }
+    }
+
+    function showControls() {
+      document.body.classList.add('controls-visible');
+      clearTimeout(controlsTimer);
+      controlsTimer = setTimeout(() => document.body.classList.remove('controls-visible'), 1800);
+    }
+
+    document.querySelector('#replay').addEventListener('click', start);
+    document.querySelector('#fullscreen').addEventListener('click', toggleFullscreen);
+    document.addEventListener('mousemove', showControls);
+    document.addEventListener('touchstart', showControls, { passive: true });
+    document.addEventListener('keydown', event => {
+      if (event.key.toLowerCase() === 'r') start();
+      if (event.key.toLowerCase() === 'f') toggleFullscreen();
+    });
+    window.addEventListener('resize', resizeCanvas);
+
+    resizeCanvas();
+    animateFireworks();
+    Promise.all([
+      ...Array.from({ length: 10 }, (_, value) => new Promise(resolve => {
+        const img = new Image();
+        img.onload = img.onerror = resolve;
+        img.src = DIGIT_PATH(value);
+      })),
+      new Promise(resolve => {
+        const img = new Image();
+        img.onload = img.onerror = resolve;
+        img.src = 'birthday.svg';
+      })
+    ]).then(start);
+    showControls();
+  </script>
+</body>
+</html>
