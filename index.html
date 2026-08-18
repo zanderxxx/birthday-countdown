@@ -106,15 +106,16 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      width: min(112vh, 78vw);
-      height: min(90vh, 62vw);
+      width: min(126vh, 84vw);
+      height: min(96vh, 68vw);
       gap: 0;
+      transform: scale(1.08);
     }
 
     .digit-pair .digit {
-      width: 52%;
+      width: 55%;
       height: 100%;
-      margin-inline: -4.25%;
+      margin-inline: -8.5%;
     }
 
     .number-item {
@@ -129,7 +130,7 @@
     .number-item.is-leaving { z-index: 1; }
 
     .number-item.is-entering .digit {
-      animation: number-enter .82s cubic-bezier(.12, 1, .24, 1) both;
+      animation: number-enter 1.5s cubic-bezier(.12, 1, .24, 1) both;
     }
 
     .number-item.is-entering .digit-pair .digit:nth-child(2) { animation-delay: .045s; }
@@ -258,6 +259,53 @@
       backdrop-filter: blur(10px);
     }
 
+    .launch-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: grid;
+      place-items: center;
+      padding: 28px;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      background: #000;
+      transition: opacity .35s ease, visibility .35s ease;
+    }
+
+    .launch-screen.is-visible {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    .launch-button {
+      display: grid;
+      justify-items: center;
+      gap: 11px;
+      min-width: 220px;
+      padding: 20px 30px;
+      border: 1px solid rgba(255, 212, 0, .42);
+      border-radius: 999px;
+      color: #ffd400;
+      background: rgba(255, 212, 0, .06);
+      box-shadow: 0 0 42px rgba(255, 212, 0, .08);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .launch-title {
+      font-size: 20px;
+      letter-spacing: .14em;
+    }
+
+    .launch-copy {
+      color: rgba(255,255,255,.58);
+      font-family: "PingFang SC", sans-serif;
+      font-size: 12px;
+      letter-spacing: .06em;
+    }
+
     @keyframes hint-away {
       0%, 65% { opacity: 1; }
       100% { opacity: 0; }
@@ -280,10 +328,17 @@
 
     <section class="celebration" id="celebration" aria-label="生日快乐">
       <div class="artboard">
-        <img class="art-layer art-base" src="birthday.svg" alt="生日快乐">
+        <img class="art-layer art-base" src="birthday.svg?v=3" alt="生日快乐">
       </div>
     </section>
   </main>
+
+  <div class="launch-screen" id="launchScreen">
+    <button class="launch-button" id="launchButton" type="button">
+      <span class="launch-title" id="launchTitle">横屏播放</span>
+      <span class="launch-copy" id="launchCopy">点击进入全屏，倒计时从 10 开始</span>
+    </button>
+  </div>
 
   <p class="hint">F 全屏 · R 重新播放</p>
   <div class="controls" aria-label="播放控制">
@@ -304,12 +359,21 @@
     const canvas = document.querySelector('#fireworks');
     const ctx = canvas.getContext('2d');
     const flash = document.querySelector('#flash');
+    const launchScreen = document.querySelector('#launchScreen');
+    const launchButton = document.querySelector('#launchButton');
+    const launchTitle = document.querySelector('#launchTitle');
+    const launchCopy = document.querySelector('#launchCopy');
+    const touchDevice = matchMedia('(pointer: coarse)').matches;
+    const COUNTDOWN_STEP = 1500;
     let current = 10;
     let timer = null;
     let particles = [];
     let animationFrame = null;
     let controlsTimer = null;
     let celebrationFireworkTimer = null;
+    let assetsReady = false;
+    let launchRequested = !touchDevice;
+    let playbackStarted = false;
 
     function resizeCanvas() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -469,16 +533,62 @@
         }
         renderNumber(current);
         numberFireworks();
-      }, 1000);
+      }, COUNTDOWN_STEP);
     }
 
-    function toggleFullscreen() {
+    async function enterFullscreenLandscape() {
+      try {
+        if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.();
+      } catch (_) {}
+      try {
+        await screen.orientation?.lock?.('landscape');
+      } catch (_) {}
+    }
+
+    async function toggleFullscreen() {
       if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen?.();
+        await enterFullscreenLandscape();
       } else {
-        document.exitFullscreen?.();
+        screen.orientation?.unlock?.();
+        await document.exitFullscreen?.();
       }
     }
+
+    function showLaunch(title = '横屏播放', copy = '点击进入全屏，倒计时从 10 开始') {
+      launchTitle.textContent = title;
+      launchCopy.textContent = copy;
+      launchScreen.classList.add('is-visible');
+    }
+
+    function hideLaunch() {
+      launchScreen.classList.remove('is-visible');
+    }
+
+    function beginPlaybackWhenReady() {
+      if (!assetsReady || playbackStarted) return;
+      if (touchDevice && !launchRequested) {
+        showLaunch();
+        return;
+      }
+      if (touchDevice && innerHeight > innerWidth) {
+        showLaunch('请将手机横过来', '进入横屏后将自动开始播放');
+        return;
+      }
+      playbackStarted = true;
+      hideLaunch();
+      resizeCanvas();
+      start();
+    }
+
+    launchButton.addEventListener('click', async () => {
+      launchRequested = true;
+      showLaunch('正在进入横屏', assetsReady ? '请稍候' : '正在准备画面');
+      await enterFullscreenLandscape();
+      beginPlaybackWhenReady();
+      if (touchDevice && innerHeight > innerWidth) {
+        showLaunch('请将手机横过来', '进入横屏后将自动开始播放');
+      }
+    });
 
     function showControls() {
       document.body.classList.add('controls-visible');
@@ -494,7 +604,10 @@
       if (event.key.toLowerCase() === 'r') start();
       if (event.key.toLowerCase() === 'f') toggleFullscreen();
     });
-    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+      beginPlaybackWhenReady();
+    });
 
     resizeCanvas();
     animateFireworks();
@@ -507,9 +620,13 @@
       new Promise(resolve => {
         const img = new Image();
         img.onload = img.onerror = resolve;
-        img.src = 'birthday.svg';
+        img.src = 'birthday.svg?v=3';
       })
-    ]).then(start);
+    ]).then(() => {
+      assetsReady = true;
+      beginPlaybackWhenReady();
+    });
+    if (touchDevice) showLaunch();
     showControls();
   </script>
 </body>
